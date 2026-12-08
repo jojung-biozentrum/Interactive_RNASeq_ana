@@ -16,6 +16,8 @@ import pandas as pd
 from .project import DatasetEntry, Project
 
 _GENE_LENGTH_MARKERS = ("geneLength", "gene_length", "GeneLength")
+# Gene annotation columns that must never end up in the sample block (e.g. UPEC matrices have gcContent after geneLength)
+_GENE_ANNOTATION_COLUMNS = {"seqid", "geneName", "geneType", "locusTag", "oldLocusTag", "strand", "start", "end", "gcContent", "refGenome"}
 
 # Process-local cache: expression is too large for dcc.Store round-trips.
 # Key = (project_root, active dataset names). Gunicorn multi-worker: each
@@ -63,6 +65,12 @@ def _load_normalized_counts(path: Path) -> pd.DataFrame:
         )
     sample_col = df.columns.get_loc(length_col) + 1
     counts = df.iloc[:, sample_col:]
+    stray = [c for c in counts.columns if c in _GENE_ANNOTATION_COLUMNS]
+    if stray:
+        raise ValueError(
+            f"{path.name}: gene annotation columns {stray} follow {length_col!r} and would be "
+            "treated as samples. This matrix has a different column layout."
+        )
     counts = counts.dropna()
     return counts.T
 
